@@ -63,6 +63,11 @@ The MCP server provides the following analysis capabilities. Use the appropriate
 **Example:** "Give me the average testing speed per user"
 **Output:** Group-wise values with sample sizes.
 
+### 11. list_machines
+**Purpose:** Return machine inventory with counts.
+**Use when:** The user asks which machines exist in the dataset.
+**Example:** "Which machines do we have at ZwickRoell?"
+
 ## Recommended Workflow
 
 For any analysis question, follow this pipeline:

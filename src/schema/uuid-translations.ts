@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { channelParameterTranslations } from "../../UUID_helpers/channelParameterMap.js";
-import { TESTRESULTS_DIC } from "../../UUID_helpers/testResultTypes.js";
+import { channelParameterTranslations } from "../UUID_helpers/channelParameterMap";
+import { TESTRESULTS_DIC } from "../UUID_helpers/testResultTypes";
 
 type TranslationEntry = {
   _id: string;
@@ -30,7 +30,7 @@ export function looksLikeUuid(value: string): boolean {
 }
 
 const parameterEntries = JSON.parse(
-  readFileSync(new URL("../../UUID_helpers/TestParameterMap.json", import.meta.url), "utf8")
+  readFileSync(new URL("../UUID_helpers/TestParameterMap.json", import.meta.url), "utf8")
 ) as TranslationEntry[];
 
 const parameterByName = new Map<string, TranslationEntry>();

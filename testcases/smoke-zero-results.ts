@@ -3,10 +3,10 @@ import { searchTests } from "../src/tools/search-tests.js";
 
 async function run() {
   const scenarios = [
-    { label: "baseline_no_filters", input: { limit: 3 } },
-    { label: "with_property_filter", input: { property: "max_force", limit: 3 } },
-    { label: "with_customer_company_1", input: { customer: "Company_1", limit: 3 } },
-    { label: "with_test_method_tensile", input: { testMethod: "tensile", limit: 3 } },
+    { label: "baseline_no_filters", input: { limit: 3, includeValueColumns: false } },
+    { label: "with_property_filter", input: { property: "max_force", limit: 3, includeValueColumns: false } },
+    { label: "with_customer_company_1", input: { customer: "Company_1", limit: 3, includeValueColumns: false } },
+    { label: "with_test_method_tensile", input: { testMethod: "tensile", limit: 3, includeValueColumns: false } },
   ] as const;
 
   const results: Array<{

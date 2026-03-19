@@ -83,11 +83,21 @@ business-friendly filter names to actual MongoDB field names automatically.
 }
 \`\`\`
 
+## 8. Machine inventory (inputs to list_machines)
+
+\`\`\`json
+{
+  "filters": { "testMethod": "tensile" },
+  "limit": 100
+}
+\`\`\`
+
 ## Tips for Query Construction
 
 - Use **business-friendly names** (material, machine, site, customer, property, testMethod, standard, tester) — the server translates them automatically.
 - **Date ranges** use ISO format strings (YYYY-MM-DD).
 - The server automatically adds a **$limit** if none is specified to prevent unbounded queries.
+- \`search_tests\` returns a lightweight projection by default. Only set \`includeValueColumns=true\` if you explicitly need raw curves metadata.
 - **Case sensitivity:** Property names and material names are case-sensitive. Use the exact values from the database.
 `;
 }

@@ -21,13 +21,24 @@ export const searchTestsSchema = z.object({
   tester: z.string().optional().describe("Name of the tester"),
   dateFrom: z.string().optional().describe("Start date (ISO format, e.g., '2025-01-01')"),
   dateTo: z.string().optional().describe("End date (ISO format, e.g., '2025-12-31')"),
-  limit: z.number().optional().default(100).describe("Max number of results (default: 100)"),
+  limit: z
+    .number()
+    .min(1)
+    .max(200)
+    .optional()
+    .default(50)
+    .describe("Max number of results (1-200, default: 50)"),
+  includeValueColumns: z
+    .boolean()
+    .optional()
+    .default(false)
+    .describe("Include raw valueColumns array (can make responses very large)."),
 });
 
 export type SearchTestsInput = z.infer<typeof searchTestsSchema>;
 
 export async function searchTests(input: SearchTestsInput) {
-  const { dateFrom, dateTo, limit, property, ...filters } = input;
+  const { dateFrom, dateTo, limit, property, includeValueColumns, ...filters } = input;
   const effectiveLimit = limit ?? 100;
 
   // Build MongoDB filter from business-friendly terms
@@ -66,9 +77,33 @@ export async function searchTests(input: SearchTestsInput) {
   }
 
   const collection = await getCollection();
+  const projection: Record<string, unknown> = {
+    _id: 1,
+    name: 1,
+    state: 1,
+    version: 1,
+    testProgramId: 1,
+    testProgramVersion: 1,
+    clientAppType: 1,
+    tags: 1,
+    hasMachineConfigurationInfo: 1,
+    "TestParametersFlat.MACHINE_TYPE_STR": 1,
+    "TestParametersFlat.TYPE_OF_TESTING_STR": 1,
+    "TestParametersFlat.MATERIAL_P": 1,
+    "TestParametersFlat.CUSTOMER": 1,
+    "TestParametersFlat.TESTER": 1,
+    "TestParametersFlat.TEST_SPEED": 1,
+    "TestParametersFlat.STANDARD": 1,
+    "TestParametersFlat.Date/Clock time": 1,
+  };
+
+  if (includeValueColumns) {
+    projection.valueColumns = 1;
+  }
+
   const [totalCount, results] = await Promise.all([
     collection.countDocuments(mongoFilter),
-    collection.find(mongoFilter).limit(effectiveLimit).toArray(),
+    collection.find(mongoFilter, { projection }).limit(effectiveLimit).toArray(),
   ]);
 
   return {
