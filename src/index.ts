@@ -27,6 +27,8 @@ import { generateChart, generateChartSchema } from "./tools/generate-chart.js";
 import { explainAnalysis, explainAnalysisSchema } from "./tools/explain-analysis.js";
 import { suggestFollowUps, suggestFollowUpsSchema } from "./tools/suggest-follow-ups.js";
 import { groupStatistics, groupStatisticsSchema } from "./tools/group-statistics.js";
+import { listMachines, listMachinesSchema } from "./tools/list-machines.js";
+import { healthcheck, healthcheckSchema } from "./tools/healthcheck.js";
 
 // --- Import resources ---
 import { getSchemaOverview } from "./resources/schema-overview.js";
@@ -98,6 +100,40 @@ server.tool(
   async (params) => {
     try {
       const result = await getMeasurements(params);
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (error) {
+      return {
+        content: [{ type: "text", text: `Error: ${error instanceof Error ? error.message : String(error)}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "list_machines",
+  "List available testing machines with document counts. Best tool for inventory-style questions like 'Which machines do we have?'.",
+  listMachinesSchema.shape,
+  async (params) => {
+    try {
+      const result = await listMachines(params);
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (error) {
+      return {
+        content: [{ type: "text", text: `Error: ${error instanceof Error ? error.message : String(error)}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "healthcheck",
+  "Return runtime diagnostics: active DB, collection, total document count, and sample document.",
+  healthcheckSchema.shape,
+  async (params) => {
+    try {
+      const result = await healthcheck(params);
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     } catch (error) {
       return {
@@ -345,7 +381,7 @@ async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("🔬 ZwickRoell MCP Analytics Server running (stdio transport)");
-  console.error(`   Tools: ${10}`);
+  console.error(`   Tools: ${12}`);
   console.error(`   Resources: ${4}`);
   console.error(`   Prompts: ${5}`);
 
