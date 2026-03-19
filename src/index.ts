@@ -26,6 +26,7 @@ import { plausibilityCheck, plausibilityCheckSchema } from "./tools/plausibility
 import { generateChart, generateChartSchema } from "./tools/generate-chart.js";
 import { explainAnalysis, explainAnalysisSchema } from "./tools/explain-analysis.js";
 import { suggestFollowUps, suggestFollowUpsSchema } from "./tools/suggest-follow-ups.js";
+import { groupStatistics, groupStatisticsSchema } from "./tools/group-statistics.js";
 
 // --- Import resources ---
 import { getSchemaOverview } from "./resources/schema-overview.js";
@@ -216,6 +217,23 @@ server.tool(
   }
 );
 
+server.tool(
+  "group_statistics",
+  "Aggregate a numeric metric by a group dimension. Use for queries like 'average testing speed per user', 'average max force per machine', or 'sum by site'.",
+  groupStatisticsSchema.shape,
+  async (params) => {
+    try {
+      const result = await groupStatistics(params);
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (error) {
+      return {
+        content: [{ type: "text", text: `Error: ${error instanceof Error ? error.message : String(error)}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
 // ============================================================
 // Register Resources
 // ============================================================
@@ -327,7 +345,7 @@ async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("🔬 ZwickRoell MCP Analytics Server running (stdio transport)");
-  console.error(`   Tools: ${9}`);
+  console.error(`   Tools: ${10}`);
   console.error(`   Resources: ${4}`);
   console.error(`   Prompts: ${5}`);
 

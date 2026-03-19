@@ -57,6 +57,12 @@ The MCP server provides the following analysis capabilities. Use the appropriate
 **Purpose:** Recommend relevant next questions.
 **Use when:** After any analysis, to guide the user to deeper insights.
 
+### 10. group_statistics
+**Purpose:** Aggregate a numeric metric by a group dimension.
+**Use when:** The user asks for grouped averages/sums/counts like "average testing speed per user" or "average max force per machine".
+**Example:** "Give me the average testing speed per user"
+**Output:** Group-wise values with sample sizes.
+
 ## Recommended Workflow
 
 For any analysis question, follow this pipeline:

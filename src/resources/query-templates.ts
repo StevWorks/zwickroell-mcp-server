@@ -72,6 +72,17 @@ business-friendly filter names to actual MongoDB field names automatically.
 }
 \`\`\`
 
+## 7. Average testing speed per user (inputs to group_statistics)
+
+\`\`\`json
+{
+  "groupBy": "tester",
+  "valueField": "testing speed",
+  "operation": "avg",
+  "limit": 25
+}
+\`\`\`
+
 ## Tips for Query Construction
 
 - Use **business-friendly names** (material, machine, site, customer, property, testMethod, standard, tester) — the server translates them automatically.

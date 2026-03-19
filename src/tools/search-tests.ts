@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { getCollection } from "../db/connection.js";
 import { toMongoFilter, toBusinessDocument, toDbField } from "../schema/semantic-layer.js";
+import { resolveMeasurementUuids, toBracedUuid } from "../schema/uuid-translations.js";
 
 export const searchTestsSchema = z.object({
   material: z.string().optional().describe("Material name (e.g., 'S355', 'PA66-GF30')"),
@@ -26,7 +27,8 @@ export const searchTestsSchema = z.object({
 export type SearchTestsInput = z.infer<typeof searchTestsSchema>;
 
 export async function searchTests(input: SearchTestsInput) {
-  const { dateFrom, dateTo, limit, ...filters } = input;
+  const { dateFrom, dateTo, limit, property, ...filters } = input;
+  const effectiveLimit = limit ?? 100;
 
   // Build MongoDB filter from business-friendly terms
   const mongoFilter: Record<string, unknown> = toMongoFilter(filters);
@@ -35,9 +37,27 @@ export async function searchTests(input: SearchTestsInput) {
   if (dateFrom || dateTo) {
     const dateField = toDbField("testDate");
     const dateFilter: Record<string, unknown> = {};
-    if (dateFrom) dateFilter["$gte"] = new Date(dateFrom);
-    if (dateTo) dateFilter["$lte"] = new Date(dateTo);
+    if (dateFrom) dateFilter["$gte"] = dateFrom;
+    if (dateTo) dateFilter["$lte"] = dateTo;
     mongoFilter[dateField] = dateFilter;
+  }
+
+  // Property filtering is based on measurement UUID/name in valueColumns, not a flat property_name field.
+  if (property) {
+    const resolvedUuids = resolveMeasurementUuids(property);
+    if (resolvedUuids.length > 0) {
+      const patterns = resolvedUuids.map(
+        (uuid) => `^${toBracedUuid(uuid).replace(/[{}]/g, "\\$&")}-.*_(Key|Value)$`
+      );
+      mongoFilter["$or"] = patterns.map((pattern) => ({
+        "valueColumns._id": {
+          $regex: pattern,
+          $options: "i",
+        },
+      }));
+    } else {
+      mongoFilter["valueColumns.name"] = property;
+    }
   }
 
   // Remove undefined values
@@ -46,13 +66,15 @@ export async function searchTests(input: SearchTestsInput) {
   }
 
   const collection = await getCollection();
-  const results = await collection
-    .find(mongoFilter)
-    .limit(limit || 100)
-    .toArray();
+  const [totalCount, results] = await Promise.all([
+    collection.countDocuments(mongoFilter),
+    collection.find(mongoFilter).limit(effectiveLimit).toArray(),
+  ]);
 
   return {
-    count: results.length,
+    count: totalCount,
+    returnedCount: results.length,
+    limit: effectiveLimit,
     query: mongoFilter,
     results: results.map((doc) => toBusinessDocument(doc as Record<string, unknown>)),
   };
