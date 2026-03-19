@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { channelParameterTranslations } from "../UUID_helpers/channelParameterMap";
-import { TESTRESULTS_DIC } from "../UUID_helpers/testResultTypes";
+import { channelParameterTranslations } from "../UUID_helpers/channelParameterMap.js";
+import { TESTRESULTS_DIC } from "../UUID_helpers/testResultTypes.js";
 
 type TranslationEntry = {
   _id: string;
