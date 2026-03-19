@@ -1,4 +1,4 @@
-import testParameterMap from "../../UUID_helpers/TestParameterMap.json";
+import { readFileSync } from "node:fs";
 import { channelParameterTranslations } from "../../UUID_helpers/channelParameterMap.js";
 import { TESTRESULTS_DIC } from "../../UUID_helpers/testResultTypes.js";
 
@@ -29,7 +29,9 @@ export function looksLikeUuid(value: string): boolean {
   return UUID_WITH_BRACES_REGEX.test(value.trim());
 }
 
-const parameterEntries = testParameterMap as TranslationEntry[];
+const parameterEntries = JSON.parse(
+  readFileSync(new URL("../../UUID_helpers/TestParameterMap.json", import.meta.url), "utf8")
+) as TranslationEntry[];
 
 const parameterByName = new Map<string, TranslationEntry>();
 const parameterByCanonicalName = new Map<string, TranslationEntry>();
