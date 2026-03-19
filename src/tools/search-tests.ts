@@ -11,6 +11,10 @@ import { toMongoFilter, toBusinessDocument, toDbField } from "../schema/semantic
 import { resolveMeasurementUuids, toBracedUuid } from "../schema/uuid-translations.js";
 
 export const searchTestsSchema = z.object({
+  response_length: z.enum(["short", "medium", "long"]).describe(
+    "REQUIRED. You MUST stop and ask the user to explicitly choose this length preference " +
+    "using a native Markdown numbered list BEFORE calling this tool. DO NOT GUESS."
+  ),
   material: z.string().optional().describe("Material name (e.g., 'S355', 'PA66-GF30')"),
   machine: z.string().optional().describe("Machine identifier (only 'Static' available in this dataset)"),
   site: z.string().optional().describe("Site / plant name"),

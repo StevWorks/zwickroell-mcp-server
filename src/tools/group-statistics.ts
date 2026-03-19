@@ -11,6 +11,10 @@ import { getCollection } from "../db/connection.js";
 import { buildDynamicResultPipeline, toDbField, toMongoFilter } from "../schema/semantic-layer.js";
 
 export const groupStatisticsSchema = z.object({
+  response_length: z.enum(["short", "medium", "long"]).describe(
+    "REQUIRED. You MUST stop and ask the user to explicitly choose this length preference " +
+    "using a native Markdown numbered list BEFORE calling this tool. DO NOT GUESS."
+  ),
   filters: z
     .record(z.unknown())
     .optional()

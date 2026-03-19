@@ -24,7 +24,6 @@ import { trendAnalysis, trendAnalysisSchema } from "./tools/trend-analysis.js";
 import { groupStatistics, groupStatisticsSchema } from "./tools/group-statistics.js";
 import { healthcheck, healthcheckSchema } from "./tools/healthcheck.js";
 import { queryDatabaseCustom, queryDatabaseCustomSchema } from "./tools/query-database-custom.js";
-import { evaluateRequestIntent, evaluateIntentSchema } from "./tools/evaluate-intent.js";
 
 // --- Import resources ---
 import { getSchemaOverview } from "./resources/schema-overview.js";
@@ -47,9 +46,7 @@ const server = new McpServer({
 
 server.tool(
   "search_tests",
-  `MANDATORY FIRST STEP: Before using this tool to answer a user's question, you MUST first call the 'evaluate_request_intent' tool with the user's exact raw prompt to determine what length of answer they want.
-
-Search and filter material test records from the _tests collection.
+  `Search and filter material test records from the _tests collection.
 
 Filterable fields: material, customer, tester, testMethod (tensile|compression|flexure), standard, testDate, site, testSpeed.
 Supports date ranges (dateFrom/dateTo as ISO strings). Can also retrieve specific tests by ID.
@@ -73,9 +70,7 @@ Customer names are anonymized (Company_1 ... Company_908). Testers are Tester_1 
 
 server.tool(
   "get_measurements",
-  `MANDATORY FIRST STEP: Before using this tool to answer a user's question, you MUST first call the 'evaluate_request_intent' tool with the user's exact raw prompt to determine what length of answer they want.
-
-Extract computed measurement values for a property across tests.
+  `Extract computed measurement values for a property across tests.
 
 Supports dynamically calculated properties from raw sensor curves:
   - max_force: Maximum force (N) from the force curve
@@ -103,9 +98,7 @@ CRITICAL LLM INSTRUCTION: When presenting the results of this tool to the user, 
 
 server.tool(
   "compare_groups",
-  `MANDATORY FIRST STEP: Before using this tool to answer a user's question, you MUST first call the 'evaluate_request_intent' tool with the user's exact raw prompt to determine what length of answer they want.
-
-Compare two groups of test data statistically using Welch's t-test.
+  `Compare two groups of test data statistically using Welch's t-test.
 
 Use for cross-customer, cross-tester, cross-standard, or any two-group comparison.
 NOTE: The dataset only has one machine type (Static), so cross-machine comparison is not available.
@@ -130,9 +123,7 @@ CRITICAL LLM INSTRUCTION: When presenting the results of this tool to the user, 
 
 server.tool(
   "trend_analysis",
-  `MANDATORY FIRST STEP: Before using this tool to answer a user's question, you MUST first call the 'evaluate_request_intent' tool with the user's exact raw prompt to determine what length of answer they want.
-
-Analyze time-series trends in test data using linear regression and moving average.
+  `Analyze time-series trends in test data using linear regression and moving average.
 
 Detects drift, degradation, or improvement over time for any measurable property.
 Supports dynamically calculated properties (max_force, tensile_strength, max_strain).
@@ -155,9 +146,7 @@ CRITICAL LLM INSTRUCTION: When presenting the results of this tool to the user, 
 
 server.tool(
   "group_statistics",
-  `MANDATORY FIRST STEP: Before using this tool to answer a user's question, you MUST first call the 'evaluate_request_intent' tool with the user's exact raw prompt to determine what length of answer they want.
-
-Aggregate a numeric metric by a group dimension.
+  `Aggregate a numeric metric by a group dimension.
 
 Use for questions like:
   - "Average max_force per customer"
@@ -205,9 +194,7 @@ server.tool(
 
 server.tool(
   "query_database_custom",
-  `MANDATORY FIRST STEP: Before using this tool to answer a user's question, you MUST first call the 'evaluate_request_intent' tool with the user's exact raw prompt to determine what length of answer they want.
-
-Catch-all tool for custom analytical requests that cannot be answered by standard tools.
+  `Catch-all tool for custom analytical requests that cannot be answered by standard tools.
 Executes a raw MongoDB aggregation pipeline against the _tests collection.
 
 Use this ONLY if no other built-in standard request tool can easily answer the question (e.g., retrieving distinct values, complex group statistics beyond the norm).
@@ -221,27 +208,6 @@ The tool will automatically inform the user that a custom query was built on the
       if (error instanceof Error) {
         return {
           content: [{ type: "text", text: `Custom query failed: ${error.message}` }],
-          isError: true,
-        };
-      }
-      return { content: [{ type: "text", text: "Unknown error" }], isError: true };
-    }
-  }
-);
-
-server.tool(
-  "evaluate_request_intent",
-  `Categorizes the expected length of the user's answer (Short, Medium, Long) and scores confidence.
-Returns explicit instructions for how Claude should proceed natively. MUST be called before querying the database.`,
-  evaluateIntentSchema.shape,
-  async (params) => {
-    try {
-      const result = await evaluateRequestIntent(params);
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      if (error instanceof Error) {
-        return {
-          content: [{ type: "text", text: `Intent Evaluation failed: ${error.message}` }],
           isError: true,
         };
       }
@@ -305,7 +271,7 @@ async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("🔬 ZwickRoell MCP Analytics Server v2.0 running (stdio transport)");
-  console.error(`   Tools: 8`);
+  console.error(`   Tools: 7`);
   console.error(`   Resources: 1`);
   console.error(`   Prompts: 1`);
 
