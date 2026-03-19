@@ -10,6 +10,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
 import dotenv from "dotenv";
 
 // Load environment variables
@@ -78,7 +79,9 @@ Supports dynamically calculated properties from raw sensor curves:
 Also supports any TestParametersFlat field (e.g., testSpeed, thickness) as the property.
 
 Optional: pass lowerLimit/upperLimit to get inline plausibility checking with compliance rate.
-Returns arrays of values ready for statistical analysis.`,
+Returns arrays of values ready for statistical analysis.
+
+CRITICAL LLM INSTRUCTION: When presenting the results of this tool to the user, you MUST generate an interactive visual dashboard using React and Recharts within a Claude Artifact. Do not simply output a markdown table.`,
   getMeasurementsSchema.shape,
   async (params) => {
     try {
@@ -101,7 +104,9 @@ Use for cross-customer, cross-tester, cross-standard, or any two-group compariso
 NOTE: The dataset only has one machine type (Static), so cross-machine comparison is not available.
 
 Each group is defined by a set of filters. Shared filters go in commonFilters.
-Returns: descriptive statistics per group, t-statistic, p-value, significance verdict, and chart-ready data.`,
+Returns: descriptive statistics per group, t-statistic, p-value, significance verdict, and chart-ready data.
+
+CRITICAL LLM INSTRUCTION: When presenting the results of this tool to the user, you MUST generate an interactive visual dashboard using React and Recharts within a Claude Artifact. Do not simply output a markdown table.`,
   compareGroupsSchema.shape,
   async (params) => {
     try {
@@ -122,7 +127,9 @@ server.tool(
 
 Detects drift, degradation, or improvement over time for any measurable property.
 Supports dynamically calculated properties (max_force, tensile_strength, max_strain).
-Returns: slope, R², trend direction (increasing/decreasing/stable), and chart-ready time-series data.`,
+Returns: slope, R², trend direction (increasing/decreasing/stable), and chart-ready time-series data.
+
+CRITICAL LLM INSTRUCTION: When presenting the results of this tool to the user, you MUST generate an interactive visual dashboard using React and Recharts within a Claude Artifact. Do not simply output a markdown table.`,
   trendAnalysisSchema.shape,
   async (params) => {
     try {
@@ -148,7 +155,9 @@ Use for questions like:
   - "List all distinct customers/testers/standards/testMethods"
 
 Supports operations: avg, min, max, sum, count.
-Supports dynamically calculated properties (max_force, tensile_strength, max_strain).`,
+Supports dynamically calculated properties (max_force, tensile_strength, max_strain).
+
+CRITICAL LLM INSTRUCTION: When presenting the results of this tool to the user, you MUST generate an interactive visual dashboard using React and Recharts within a Claude Artifact. Do not simply output a markdown table.`,
   groupStatisticsSchema.shape,
   async (params) => {
     try {
@@ -227,6 +236,34 @@ server.resource(
 );
 
 // ============================================================
+// Register Prompts (1 total)
+// ============================================================
+
+server.prompt(
+  "dashboard_analysis",
+  "Creates an interactive Recharts dashboard from test data.",
+  {
+    topic: z.string().describe("The topic or question to analyze and visualize (e.g. 'compare tensile strength of S355 vs S235')")
+  },
+  (params) => ({
+    messages: [
+      {
+        role: "user",
+        content: {
+          type: "text",
+          text: `Please analyze the following topic using your tools: ${params.topic}.
+          
+You are an expert Data Analyst and visualization specialist. You must retrieve the necessary data using the available MCP tools.
+
+CRITICAL INSTRUCTION: When presenting your findings, you MUST create a visually appealing, interactive dashboard using React and Recharts inside a Claude Artifact.
+Include bar charts, line charts, or scatter plots as appropriate to make the data highly visual and easy to understand.`
+        }
+      }
+    ]
+  })
+);
+
+// ============================================================
 // Start Server
 // ============================================================
 
@@ -234,9 +271,9 @@ async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("🔬 ZwickRoell MCP Analytics Server v2.0 running (stdio transport)");
-  console.error(`   Tools: 6`);
+  console.error(`   Tools: 7`);
   console.error(`   Resources: 1`);
-  console.error(`   Prompts: 0`);
+  console.error(`   Prompts: 1`);
 
   // Graceful shutdown
   process.on("SIGINT", async () => {
