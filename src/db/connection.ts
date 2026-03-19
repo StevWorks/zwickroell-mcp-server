@@ -28,7 +28,7 @@ export async function getCollection(
 ): Promise<Collection<Document>> {
   const database = await connectToMongoDB();
   const collectionName =
-    name || process.env.MONGODB_COLLECTION || "tests";
+    name || process.env.MONGODB_COLLECTION || "_tests";
   return database.collection(collectionName);
 }
 

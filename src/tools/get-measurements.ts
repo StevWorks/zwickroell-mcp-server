@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 import { getCollection } from "../db/connection.js";
-import { toMongoFilter, toDbField } from "../schema/semantic-layer.js";
+import { toMongoFilter, toDbField, buildDynamicResultPipeline } from "../schema/semantic-layer.js";
 
 export const getMeasurementsSchema = z.object({
   filters: z
@@ -53,9 +53,8 @@ export async function getMeasurements(input: GetMeasurementsInput) {
     mongoFilter["_id"] = { $in: ids };
   }
 
-  // Filter by property name
-  const propertyField = toDbField("property");
-  mongoFilter[propertyField] = input.propertyName;
+  const dbField = toDbField(input.propertyName);
+  const dynamicStages = buildDynamicResultPipeline(input.propertyName);
 
   // Remove undefined values
   for (const key of Object.keys(mongoFilter)) {
@@ -63,36 +62,38 @@ export async function getMeasurements(input: GetMeasurementsInput) {
   }
 
   // Project only needed fields
-  const valueField = toDbField("value");
-  const unitField = toDbField("unit");
   const dateField = toDbField("testDate");
   const materialField = toDbField("material");
   const machineField = toDbField("machine");
 
-  const projection: Record<string, number> = {
-    [valueField]: 1,
-    [unitField]: 1,
-    [materialField]: 1,
-    [machineField]: 1,
+  const projection: Record<string, unknown> = {
+    testId: "$_id",
+    value: `$${dbField}`,
+    material: `$${materialField}`,
+    machine: `$${machineField}`,
   };
   if (input.includeTime) {
-    projection[dateField] = 1;
+    projection.date = `$${dateField}`;
   }
 
-  const results = await collection
-    .find(mongoFilter)
-    .project(projection)
-    .limit(input.limit || 500)
-    .toArray();
+  const pipeline: any[] = [
+    { $match: mongoFilter },
+    ...dynamicStages,
+    { $match: { [dbField]: { $ne: null } } },
+    { $project: projection },
+    { $limit: input.limit || 500 }
+  ];
+
+  const results = await collection.aggregate(pipeline).toArray();
 
   // Extract numeric values
   const measurements = results.map((doc) => ({
-    testId: String(doc._id),
-    value: doc[valueField] as number,
-    unit: doc[unitField] as string,
-    material: doc[materialField] as string,
-    machine: doc[machineField] as string,
-    ...(input.includeTime ? { date: doc[dateField] } : {}),
+    testId: String(doc.testId),
+    value: doc.value as number,
+    unit: "N/A", // Units are context-dependent in this struct
+    material: doc.material as string,
+    machine: doc.machine as string,
+    ...(input.includeTime ? { date: doc.date } : {}),
   }));
 
   const values = measurements.map((m) => m.value).filter((v) => typeof v === "number");

@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import { getCollection } from "../db/connection.js";
-import { toMongoFilter, toDbField } from "../schema/semantic-layer.js";
+import { toMongoFilter, toDbField, buildDynamicResultPipeline } from "../schema/semantic-layer.js";
 import { descriptiveStats, detectOutliers } from "../utils/statistics.js";
 
 export const plausibilityCheckSchema = z.object({
@@ -34,13 +34,12 @@ export type PlausibilityCheckInput = z.infer<typeof plausibilityCheckSchema>;
 export async function plausibilityCheck(input: PlausibilityCheckInput) {
   const collection = await getCollection();
 
-  const propertyField = toDbField("property");
-  const valueField = toDbField("value");
+  const dbField = toDbField(input.propertyName);
   const dateField = toDbField("testDate");
+  const dynamicStages = buildDynamicResultPipeline(input.propertyName);
 
   const mongoFilter: Record<string, unknown> = {
     ...toMongoFilter(input.filters as Record<string, unknown>),
-    [propertyField]: input.propertyName,
   };
 
   if (input.dateFrom || input.dateTo) {
@@ -54,14 +53,18 @@ export async function plausibilityCheck(input: PlausibilityCheckInput) {
     if (mongoFilter[key] === undefined) delete mongoFilter[key];
   }
 
-  const results = await collection
-    .find(mongoFilter)
-    .project({ _id: 1, [valueField]: 1, [dateField]: 1 })
-    .limit(5000)
-    .toArray();
+  const pipeline: any[] = [
+    { $match: mongoFilter },
+    ...dynamicStages,
+    { $match: { [dbField]: { $ne: null, $type: "number" } } },
+    { $project: { _id: 1, value: `$${dbField}`, date: `$${dateField}` } },
+    { $limit: 5000 }
+  ];
+
+  const results = await collection.aggregate(pipeline).toArray();
 
   const values = results
-    .map((doc) => doc[valueField] as number)
+    .map((doc) => doc.value as number)
     .filter((v) => typeof v === "number" && !isNaN(v));
 
   if (values.length === 0) {

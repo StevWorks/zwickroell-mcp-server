@@ -7,7 +7,7 @@
     "strict": true,
     "noImplicitAny": true,
     "outDir": "dist",
-    "rootDir": "src",
+    "rootDir": ".",
     "declaration": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -15,6 +15,6 @@
     "isolatedModules": true,
     "types": ["node"]
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "UUID_helpers/**/*"],
   "exclude": ["node_modules", "dist"]
 }

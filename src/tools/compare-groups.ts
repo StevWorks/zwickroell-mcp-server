@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import { getCollection } from "../db/connection.js";
-import { toMongoFilter, toDbField } from "../schema/semantic-layer.js";
+import { toMongoFilter, toDbField, buildDynamicResultPipeline } from "../schema/semantic-layer.js";
 import { descriptiveStats, welchTTest } from "../utils/statistics.js";
 
 export const compareGroupsSchema = z.object({
@@ -45,13 +45,12 @@ async function fetchGroupValues(
   propertyName: string
 ): Promise<number[]> {
   const collection = await getCollection();
-  const propertyField = toDbField("property");
-  const valueField = toDbField("value");
+  const dbField = toDbField(propertyName);
+  const dynamicStages = buildDynamicResultPipeline(propertyName);
 
   const mongoFilter = {
     ...toMongoFilter(commonFilters),
     ...toMongoFilter(filters),
-    [propertyField]: propertyName,
   };
 
   // Remove undefined values
@@ -59,14 +58,18 @@ async function fetchGroupValues(
     if (mongoFilter[key] === undefined) delete mongoFilter[key];
   }
 
-  const results = await collection
-    .find(mongoFilter)
-    .project({ [valueField]: 1 })
-    .limit(5000)
-    .toArray();
+  const pipeline: any[] = [
+    { $match: mongoFilter },
+    ...dynamicStages,
+    { $match: { [dbField]: { $ne: null, $type: "number" } } },
+    { $project: { _id: 0, value: `$${dbField}` } },
+    { $limit: 5000 }
+  ];
+
+  const results = await collection.aggregate(pipeline).toArray();
 
   return results
-    .map((doc) => doc[valueField] as number)
+    .map((doc) => doc.value as number)
     .filter((v) => typeof v === "number" && !isNaN(v));
 }
 

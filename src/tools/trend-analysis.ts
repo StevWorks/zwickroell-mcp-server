@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import { getCollection } from "../db/connection.js";
-import { toMongoFilter, toDbField } from "../schema/semantic-layer.js";
+import { toMongoFilter, toDbField, buildDynamicResultPipeline } from "../schema/semantic-layer.js";
 import { descriptiveStats, linearRegression, movingAverage } from "../utils/statistics.js";
 
 export const trendAnalysisSchema = z.object({
@@ -42,13 +42,12 @@ export type TrendAnalysisInput = z.infer<typeof trendAnalysisSchema>;
 export async function trendAnalysis(input: TrendAnalysisInput) {
   const collection = await getCollection();
 
-  const propertyField = toDbField("property");
-  const valueField = toDbField("value");
+  const dbField = toDbField(input.propertyName);
   const dateField = toDbField("testDate");
+  const dynamicStages = buildDynamicResultPipeline(input.propertyName);
 
   const mongoFilter: Record<string, unknown> = {
     ...toMongoFilter(input.filters as Record<string, unknown>),
-    [propertyField]: input.propertyName,
   };
 
   // Add date range
@@ -64,13 +63,16 @@ export async function trendAnalysis(input: TrendAnalysisInput) {
     if (mongoFilter[key] === undefined) delete mongoFilter[key];
   }
 
-  // Retrieve data sorted by date
-  const results = await collection
-    .find(mongoFilter)
-    .project({ [valueField]: 1, [dateField]: 1 })
-    .sort({ [dateField]: 1 })
-    .limit(5000)
-    .toArray();
+  const pipeline: any[] = [
+    { $match: mongoFilter },
+    ...dynamicStages,
+    { $match: { [dbField]: { $ne: null, $type: "number" }, [dateField]: { $ne: null } } },
+    { $project: { _id: 0, value: `$${dbField}`, date: `$${dateField}` } },
+    { $sort: { date: 1 } },
+    { $limit: 5000 }
+  ];
+
+  const results = await collection.aggregate(pipeline).toArray();
 
   if (results.length === 0) {
     return {
@@ -84,8 +86,8 @@ export async function trendAnalysis(input: TrendAnalysisInput) {
   // Extract value-date pairs
   const dataPoints = results
     .map((doc) => ({
-      value: doc[valueField] as number,
-      date: doc[dateField] as Date,
+      value: doc.value as number,
+      date: new Date(doc.date as string | Date),
     }))
     .filter((d) => typeof d.value === "number" && d.date instanceof Date);
 
