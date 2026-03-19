@@ -11,10 +11,6 @@ import { toMongoFilter, toDbField, buildDynamicResultPipeline } from "../schema/
 import { descriptiveStats, linearRegression, movingAverage } from "../utils/statistics.js";
 
 export const trendAnalysisSchema = z.object({
-  response_length: z.enum(["short", "medium", "long"]).describe(
-    "REQUIRED. You MUST stop and ask the user to explicitly choose this length preference " +
-    "using a native Markdown numbered list BEFORE calling this tool. DO NOT GUESS."
-  ),
   filters: z
     .record(z.unknown())
     .describe("Filters to select tests (e.g., { site: 'Munich', material: 'S355' })"),

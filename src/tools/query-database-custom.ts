@@ -2,10 +2,6 @@ import { z } from "zod";
 import { getCollection } from "../db/connection.js";
 
 export const queryDatabaseCustomSchema = z.object({
-  response_length: z.enum(["short", "medium", "long"]).describe(
-    "REQUIRED. You MUST stop and ask the user to explicitly choose this length preference " +
-    "using a native Markdown numbered list BEFORE calling this tool. DO NOT GUESS."
-  ),
   pipeline: z
     .array(z.record(z.string(), z.unknown()))
     .describe("A complete MongoDB aggregation pipeline array (e.g., [{ $match: ... }, { $group: ... }]) to execute against the _tests collection."),

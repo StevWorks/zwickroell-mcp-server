@@ -240,10 +240,12 @@ server.resource(
 // ============================================================
 
 server.prompt(
-  "dashboard_analysis",
-  "Creates an interactive Recharts dashboard from test data.",
+  "analyze_material_data",
+  "Ask the database a question with a native choice for output length (Quick vs Dashboard).",
   {
-    topic: z.string().describe("The topic or question to analyze and visualize (e.g. 'compare tensile strength of S355 vs S235')")
+    topic: z.string().describe("The topic or question to query (e.g. 'compare S355 vs S235')"),
+    style: z.enum(["Quick Answer (Numbers only)", "Comprehensive Visualization (React Dashboard)"])
+      .describe("Choose whether you want a brief summary or a full interactive visual dashboard.")
   },
   (params) => ({
     messages: [
@@ -251,12 +253,13 @@ server.prompt(
         role: "user",
         content: {
           type: "text",
-          text: `Please analyze the following topic using your tools: ${params.topic}.
+          text: `Please analyze the following topic: ${params.topic}.
           
-You are an expert Data Analyst and visualization specialist. You must retrieve the necessary data using the available MCP tools.
+You must retrieve the necessary data using the MCP database tools.
 
-CRITICAL INSTRUCTION: When presenting your findings, you MUST create a visually appealing, interactive dashboard using React and Recharts inside a Claude Artifact.
-Include bar charts, line charts, or scatter plots as appropriate to make the data highly visual and easy to understand.`
+CRITICAL INSTRUCTION: The user selected the following output style: "${params.style}".
+If the style is "Comprehensive Visualization", you MUST generate a visually appealing interactive dashboard using React and Recharts inside a Claude Artifact.
+If the style is "Quick Answer", simply provide the raw numbers and a brief text summary without any Artifacts or visual dashboards.`
         }
       }
     ]
