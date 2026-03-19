@@ -112,36 +112,16 @@ export const FIELD_MAP: Record<string, FieldMapping> = {
     isCalculated: true,
   },
 
-  property: {
-    businessName: "property",
-    dbField: "property_name",
-    description:
-      "The measured property name parameter (for filtering generic properties)",
-    type: "string",
-  },
-  value: {
-    businessName: "value",
-    dbField: "result_value",
-    description: "The numeric measurement result value",
-    type: "number",
-  },
-  unit: {
-    businessName: "unit",
-    dbField: "result_unit",
-    description: "Unit of the measurement (e.g., MPa, %, HRC)",
-    type: "string",
-    examples: ["MPa", "%", "HRC", "N/mm²"],
-  },
   testDate: {
     businessName: "testDate",
     dbField: "TestParametersFlat.Date/Clock time",
-    description: "Date when the test was performed",
+    description: "Date when the test was performed (ISO string, e.g. '2025-02-21T08:48:07+01:00')",
     type: "string",
   },
   tester: {
     businessName: "tester",
     dbField: "TestParametersFlat.TESTER",
-    description: "Name of the person who performed the test",
+    description: "Name/ID of the person who performed the test (e.g., 'Tester_13')",
     type: "string",
   },
   testId: {
@@ -149,30 +129,6 @@ export const FIELD_MAP: Record<string, FieldMapping> = {
     dbField: "_id",
     description: "Unique identifier for the test record",
     type: "string",
-  },
-  batchId: {
-    businessName: "batchId",
-    dbField: "batch_id",
-    description: "Batch or lot identifier",
-    type: "string",
-  },
-  specimenId: {
-    businessName: "specimenId",
-    dbField: "specimen_id",
-    description: "Specimen / sample identifier within a test",
-    type: "string",
-  },
-  lowerLimit: {
-    businessName: "lowerLimit",
-    dbField: "lower_limit",
-    description: "Lower tolerance / specification limit",
-    type: "number",
-  },
-  upperLimit: {
-    businessName: "upperLimit",
-    dbField: "upper_limit",
-    description: "Upper tolerance / specification limit",
-    type: "number",
   },
 };
 
@@ -239,195 +195,59 @@ export function toBusinessDocument(
 }
 
 /**
- * Generates appropriate MongoDB aggregation stages to calculate dynamic results
- * if the requested property is one of the dynamically calculated fields (e.g. max_force, tensile_strength)
+ * Cache collection name for pre-computed results.
+ * Run `pnpm precompute` to populate this collection.
  */
-function buildValueColumnLookupPipeline(
-  measurementUuids: string[],
-  outputField: string
-): Record<string, unknown>[] {
-  if (measurementUuids.length === 0) {
+const CACHE_COLLECTION = "_computed_results";
+
+/**
+ * Build a pipeline that joins pre-computed results from the cache.
+ * This replaces the old heavy $lookup into valuecolumns_migrated (3.2M docs).
+ *
+ * The cache stores: { _id: <test_id>, max_force, tensile_strength, max_strain, computed_at }
+ */
+export function buildDynamicResultPipeline(businessProperty: string): Record<string, unknown>[] {
+  const mapping = FIELD_MAP[businessProperty];
+
+  // If this is not a calculated field and not a known measurement, skip entirely
+  const isKnownDynamic =
+    businessProperty === "max_force" ||
+    businessProperty === "tensile_strength" ||
+    businessProperty === "max_strain";
+
+  if (!isKnownDynamic && mapping && !mapping.isCalculated) {
     return [];
   }
 
-  const valueColumnIdPatterns = measurementUuids.map(
-    (uuid) => `^${toBracedUuid(uuid).replace(/[{}]/g, "\\$&")}-.*_Value$`
-  );
-
+  // Simple $lookup on _id into the cache — always fast because _id is indexed
   return [
     {
-      $addFields: {
-        __matchingColumns: {
-          $filter: {
-            input: "$valueColumns",
-            as: "col",
-            cond: {
-              $or: valueColumnIdPatterns.map((pattern) => ({
-                $regexMatch: {
-                  input: "$$col._id",
-                  regex: pattern,
-                  options: "i",
-                },
-              })),
-            },
-          },
-        },
-      },
-    },
-    {
-      $unwind: {
-        path: "$__matchingColumns",
-        preserveNullAndEmptyArrays: false,
-      },
-    },
-    {
-      $addFields: {
-        __childId: "$__matchingColumns.valueTableId",
-      },
-    },
-    {
       $lookup: {
-        from: "valuecolumns_migrated",
-        let: {
-          refId: "$_id",
-          childId: "$__childId",
-        },
-        pipeline: [
-          {
-            $match: {
-              $expr: {
-                $and: [
-                  { $eq: ["$metadata.refId", "$$refId"] },
-                  { $eq: ["$metadata.childId", "$$childId"] },
-                ],
-              },
-            },
-          },
-          {
-            $project: {
-              _id: 0,
-              values: 1,
-            },
-          },
-        ],
-        as: "__curve",
-      },
-    },
-    {
-      $unwind: {
-        path: "$__curve",
-        preserveNullAndEmptyArrays: true,
+        from: CACHE_COLLECTION,
+        localField: "_id",
+        foreignField: "_id",
+        as: "__cache",
       },
     },
     {
       $addFields: {
-        [outputField]: {
-          $max: "$__curve.values",
-        },
+        __cached: { $arrayElemAt: ["$__cache", 0] },
       },
     },
     {
-      $group: {
-        _id: "$_id",
-        __root: { $first: "$$ROOT" },
-        [outputField]: { $max: `$${outputField}` },
-      },
-    },
-    {
-      $replaceRoot: {
-        newRoot: {
-          $mergeObjects: ["$__root", { [outputField]: `$${outputField}` }],
-        },
+      $addFields: {
+        max_force: "$__cached.max_force",
+        tensile_strength: "$__cached.tensile_strength",
+        max_strain: "$__cached.max_strain",
       },
     },
     {
       $project: {
-        __matchingColumns: 0,
-        __childId: 0,
-        __curve: 0,
+        __cache: 0,
+        __cached: 0,
       },
     },
   ];
-}
-
-export function buildDynamicResultPipeline(businessProperty: string): Record<string, unknown>[] {
-  const mapping = FIELD_MAP[businessProperty];
-  const pipeline: Record<string, unknown>[] = [];
-
-  const shouldResolveMeasurement =
-    businessProperty === "max_force" ||
-    businessProperty === "tensile_strength" ||
-    businessProperty === "max_strain" ||
-    (!mapping || !mapping.isCalculated);
-
-  if (shouldResolveMeasurement) {
-    const targetUuids =
-      businessProperty === "max_force" || businessProperty === "tensile_strength"
-        ? resolveMeasurementUuids("max_force")
-        : businessProperty === "max_strain"
-          ? resolveMeasurementUuids("max_strain")
-          : resolveMeasurementUuids(businessProperty);
-
-    const outputField =
-      businessProperty === "max_force" || businessProperty === "tensile_strength"
-        ? "max_force"
-        : businessProperty === "max_strain"
-          ? "max_strain"
-          : RESOLVED_MEASUREMENT_FIELD;
-
-    pipeline.push(...buildValueColumnLookupPipeline(targetUuids, outputField));
-  }
-
-  if (!mapping || !mapping.isCalculated) {
-    return pipeline;
-  }
-
-  // Need max_force for both max_force and tensile_strength
-  // Calculate tensile strength using max_force and specimen dimensions
-  if (businessProperty === "tensile_strength") {
-    pipeline.push(
-      {
-        $addFields: {
-          area_m2: {
-            $multiply: [
-              { $ifNull: ["$TestParametersFlat.SPECIMEN_WIDTH", 0] },
-              { $ifNull: ["$TestParametersFlat.SPECIMEN_THICKNESS", 0] }
-            ]
-          }
-        }
-      },
-      {
-        $addFields: {
-          tensile_strength: {
-            $cond: [
-              { $gt: ["$area_m2", 0] },
-              { $divide: [{ $divide: ["$max_force", "$area_m2"] }, 1000000] }, // Convert N/m^2 to MPa
-              null
-            ]
-          }
-        }
-      }
-    );
-  }
-
-  if (businessProperty === "max_strain") {
-    pipeline.push(
-      {
-        $addFields: {
-          // Typically ratio, convert to %
-          max_strain: {
-            $cond: [
-              { $eq: [{ $type: "$max_strain" }, "number"] },
-              { $multiply: ["$max_strain", 100] },
-              null,
-            ],
-          },
-        }
-      }
-    );
-  }
-
-  return pipeline;
 }
 
 /**

@@ -1,17 +1,23 @@
 /**
  * get_measurements — Retrieve measurement values for specific tests or filters.
+ *
+ * Supports dynamically calculated properties (max_force, tensile_strength, max_strain)
+ * via the semantic layer's aggregation pipeline.
+ *
+ * Optionally performs inline plausibility checking when lowerLimit/upperLimit are provided.
  */
 
 import { z } from "zod";
 import { getCollection } from "../db/connection.js";
 import { toMongoFilter, toDbField, buildDynamicResultPipeline } from "../schema/semantic-layer.js";
+import { descriptiveStats, detectOutliers } from "../utils/statistics.js";
 
 export const getMeasurementsSchema = z.object({
   filters: z
     .record(z.unknown())
     .optional()
     .describe(
-      "Business-friendly filters (e.g., { material: 'S355', machine: 'Z005' })"
+      "Business-friendly filters (e.g., { customer: 'Company_1', testMethod: 'tensile' })"
     ),
   testIds: z
     .array(z.string())
@@ -19,12 +25,20 @@ export const getMeasurementsSchema = z.object({
     .describe("Specific test IDs to get measurements for"),
   propertyName: z
     .string()
-    .describe("The property to retrieve (e.g., 'Tensile Strength')"),
+    .describe("The property to retrieve (e.g., 'max_force', 'tensile_strength', 'max_strain', 'testSpeed')"),
   includeTime: z
     .boolean()
     .optional()
     .default(false)
     .describe("Whether to include timestamp information"),
+  lowerLimit: z
+    .number()
+    .optional()
+    .describe("Lower spec limit for plausibility check (e.g., 100)"),
+  upperLimit: z
+    .number()
+    .optional()
+    .describe("Upper spec limit for plausibility check (e.g., 5000)"),
   limit: z.number().optional().default(500).describe("Max results (default: 500)"),
 });
 
@@ -64,13 +78,13 @@ export async function getMeasurements(input: GetMeasurementsInput) {
   // Project only needed fields
   const dateField = toDbField("testDate");
   const materialField = toDbField("material");
-  const machineField = toDbField("machine");
+  const customerField = toDbField("customer");
 
   const projection: Record<string, unknown> = {
     testId: "$_id",
     value: `$${dbField}`,
     material: `$${materialField}`,
-    machine: `$${machineField}`,
+    customer: `$${customerField}`,
   };
   if (input.includeTime) {
     projection.date = `$${dateField}`;
@@ -90,19 +104,67 @@ export async function getMeasurements(input: GetMeasurementsInput) {
   const measurements = results.map((doc) => ({
     testId: String(doc.testId),
     value: doc.value as number,
-    unit: "N/A", // Units are context-dependent in this struct
     material: doc.material as string,
-    machine: doc.machine as string,
+    customer: doc.customer as string,
     ...(input.includeTime ? { date: doc.date } : {}),
   }));
 
-  const values = measurements.map((m) => m.value).filter((v) => typeof v === "number");
+  const values = measurements.map((m) => m.value).filter((v) => typeof v === "number" && !isNaN(v));
 
-  return {
+  // Build response
+  const response: Record<string, unknown> = {
     count: measurements.length,
     property: input.propertyName,
     query: mongoFilter,
     measurements,
     values,
   };
+
+  // Inline plausibility check if limits are provided
+  if (values.length > 0 && (input.lowerLimit !== undefined || input.upperLimit !== undefined)) {
+    const stats = descriptiveStats(values);
+    const outliers = detectOutliers(values);
+
+    let withinLimits = 0;
+    let belowLower = 0;
+    let aboveUpper = 0;
+    const outOfSpecDetails: { index: number; value: number; violation: string }[] = [];
+
+    values.forEach((v, i) => {
+      if (input.lowerLimit !== undefined && v < input.lowerLimit) {
+        belowLower++;
+        outOfSpecDetails.push({ index: i, value: v, violation: `Below ${input.lowerLimit}` });
+      } else if (input.upperLimit !== undefined && v > input.upperLimit) {
+        aboveUpper++;
+        outOfSpecDetails.push({ index: i, value: v, violation: `Above ${input.upperLimit}` });
+      } else {
+        withinLimits++;
+      }
+    });
+
+    const complianceRate = parseFloat(((withinLimits / values.length) * 100).toFixed(2));
+    const totalOutOfSpec = belowLower + aboveUpper;
+
+    response.plausibility = {
+      limits: { lower: input.lowerLimit ?? null, upper: input.upperLimit ?? null },
+      statistics: stats,
+      compliance: { withinLimits, belowLower, aboveUpper, complianceRate },
+      statisticalOutliers: {
+        count: outliers.outlierIndices.length,
+        iqrLowerBound: outliers.lowerBound,
+        iqrUpperBound: outliers.upperBound,
+      },
+      outOfSpecSample: outOfSpecDetails.slice(0, 10),
+      verdict: totalOutOfSpec === 0
+        ? `✅ All ${values.length} values within spec [${input.lowerLimit ?? "−∞"}, ${input.upperLimit ?? "+∞"}]. Compliance: 100%.`
+        : `⚠️ ${totalOutOfSpec}/${values.length} out of spec. Below: ${belowLower}, Above: ${aboveUpper}. Compliance: ${complianceRate}%.`,
+    };
+  }
+
+  // Always include basic stats when we have values
+  if (values.length > 0 && !response.plausibility) {
+    response.statistics = descriptiveStats(values);
+  }
+
+  return response;
 }

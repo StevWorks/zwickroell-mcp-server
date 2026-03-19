@@ -12,13 +12,17 @@ import { resolveMeasurementUuids, toBracedUuid } from "../schema/uuid-translatio
 
 export const searchTestsSchema = z.object({
   material: z.string().optional().describe("Material name (e.g., 'S355', 'PA66-GF30')"),
-  machine: z.string().optional().describe("Machine identifier (e.g., 'Z005', 'Z020')"),
-  site: z.string().optional().describe("Site / plant name (e.g., 'Munich', 'Ulm')"),
-  customer: z.string().optional().describe("Customer name (e.g., 'Bosch', 'BMW')"),
-  testMethod: z.string().optional().describe("Testing method (e.g., 'Tensile', 'Compression')"),
-  standard: z.string().optional().describe("Testing standard (e.g., 'ISO 6892-1')"),
-  property: z.string().optional().describe("Measured property (e.g., 'Tensile Strength')"),
-  tester: z.string().optional().describe("Name of the tester"),
+  machine: z.string().optional().describe("Machine identifier (only 'Static' available in this dataset)"),
+  site: z.string().optional().describe("Site / plant name"),
+  customer: z.string().optional().describe("Customer name (e.g., 'Company_1', 'Company_8')"),
+  testMethod: z.string().optional().describe("Testing method: 'tensile', 'compression', or 'flexure'"),
+  standard: z.string().optional().describe("Testing standard (e.g., 'DIN EN ISO 6892-1', 'ISO 1133-1')"),
+  property: z.string().optional().describe("Measurement property to filter by (uses UUID resolution)"),
+  tester: z.string().optional().describe("Tester identifier (e.g., 'Tester_13')"),
+  testIds: z
+    .array(z.string())
+    .optional()
+    .describe("Specific test IDs to retrieve (for detailed metadata lookup)"),
   dateFrom: z.string().optional().describe("Start date (ISO format, e.g., '2025-01-01')"),
   dateTo: z.string().optional().describe("End date (ISO format, e.g., '2025-12-31')"),
   limit: z
@@ -38,7 +42,7 @@ export const searchTestsSchema = z.object({
 export type SearchTestsInput = z.infer<typeof searchTestsSchema>;
 
 export async function searchTests(input: SearchTestsInput) {
-  const { dateFrom, dateTo, limit, property, includeValueColumns, ...filters } = input;
+  const { dateFrom, dateTo, limit, property, includeValueColumns, testIds, ...filters } = input;
   const effectiveLimit = limit ?? 100;
 
   // Build MongoDB filter from business-friendly terms
@@ -51,6 +55,11 @@ export async function searchTests(input: SearchTestsInput) {
     if (dateFrom) dateFilter["$gte"] = dateFrom;
     if (dateTo) dateFilter["$lte"] = dateTo;
     mongoFilter[dateField] = dateFilter;
+  }
+
+  // Handle specific test IDs
+  if (testIds && testIds.length > 0) {
+    mongoFilter["_id"] = { $in: testIds };
   }
 
   // Property filtering is based on measurement UUID/name in valueColumns, not a flat property_name field.
