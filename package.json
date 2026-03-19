@@ -8,7 +8,8 @@
     "start": "tsx src/index.ts",
     "build": "tsc && cp src/UUID_helpers/*.json dist/UUID_helpers/",
     "discover": "tsx src/schema/discover.ts",
-    "precompute": "tsx src/scripts/precompute-cache.ts"
+    "precompute": "tsx src/scripts/precompute-cache.ts",
+    "create-indexes": "tsx src/scripts/create-indexes.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

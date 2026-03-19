@@ -22,6 +22,7 @@ import { compareGroups, compareGroupsSchema } from "./tools/compare-groups.js";
 import { trendAnalysis, trendAnalysisSchema } from "./tools/trend-analysis.js";
 import { groupStatistics, groupStatisticsSchema } from "./tools/group-statistics.js";
 import { healthcheck, healthcheckSchema } from "./tools/healthcheck.js";
+import { queryDatabaseCustom, queryDatabaseCustomSchema } from "./tools/query-database-custom.js";
 
 // --- Import resources ---
 import { getSchemaOverview } from "./resources/schema-overview.js";
@@ -39,7 +40,7 @@ const server = new McpServer({
 });
 
 // ============================================================
-// Register Tools (6 total)
+// Register Tools (7 total)
 // ============================================================
 
 server.tool(
@@ -164,17 +165,44 @@ Supports dynamically calculated properties (max_force, tensile_strength, max_str
 
 server.tool(
   "healthcheck",
-  "Return runtime diagnostics: active DB, collection, total document count, and sample document.",
+  "Checking the server status and database connectivity.",
   healthcheckSchema.shape,
   async (params) => {
     try {
       const result = await healthcheck(params);
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     } catch (error) {
-      return {
-        content: [{ type: "text", text: `Error: ${error instanceof Error ? error.message : String(error)}` }],
-        isError: true,
-      };
+      if (error instanceof Error) {
+        return {
+          content: [{ type: "text", text: `Healthcheck failed: ${error.message}` }],
+          isError: true,
+        };
+      }
+      return { content: [{ type: "text", text: "Unknown error" }], isError: true };
+    }
+  }
+);
+
+server.tool(
+  "query_database_custom",
+  `Catch-all tool for custom analytical requests that cannot be answered by standard tools.
+Executes a raw MongoDB aggregation pipeline against the _tests collection.
+
+Use this ONLY if no other built-in standard request tool can easily answer the question (e.g., retrieving distinct values, complex group statistics beyond the norm).
+The tool will automatically inform the user that a custom query was built on the fly.`,
+  queryDatabaseCustomSchema.shape,
+  async (params) => {
+    try {
+      const result = await queryDatabaseCustom(params);
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+    } catch (error) {
+      if (error instanceof Error) {
+        return {
+          content: [{ type: "text", text: `Custom query failed: ${error.message}` }],
+          isError: true,
+        };
+      }
+      return { content: [{ type: "text", text: "Unknown error" }], isError: true };
     }
   }
 );
